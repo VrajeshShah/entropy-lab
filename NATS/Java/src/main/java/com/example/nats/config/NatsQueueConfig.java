@@ -1,0 +1,182 @@
+package com.example.nats.config;
+
+import io.nats.client.api.StorageType;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Immutable configuration settings for the NATS JetStream Distributed Queue.
+ */
+public record NatsQueueConfig(
+        String natsUrl,
+        String streamName,
+        String subjectPrefix,
+        int totalQueues,
+        String queueNamePrefix,
+        StorageType storageType,
+        Duration ackWait,
+        int maxRedeliveries,
+        long maxAckPending,
+        Duration emptyQueueInitialBackoff,
+        Duration emptyQueueMaxBackoff,
+        int pullBatchSize,
+        Duration pullTimeout,
+        List<String> queueNames
+) {
+    public NatsQueueConfig {
+        Objects.requireNonNull(natsUrl, "natsUrl must not be null");
+        Objects.requireNonNull(streamName, "streamName must not be null");
+        Objects.requireNonNull(subjectPrefix, "subjectPrefix must not be null");
+        Objects.requireNonNull(queueNamePrefix, "queueNamePrefix must not be null");
+        Objects.requireNonNull(storageType, "storageType must not be null");
+        Objects.requireNonNull(ackWait, "ackWait must not be null");
+        Objects.requireNonNull(emptyQueueInitialBackoff, "emptyQueueInitialBackoff must not be null");
+        Objects.requireNonNull(emptyQueueMaxBackoff, "emptyQueueMaxBackoff must not be null");
+        Objects.requireNonNull(pullTimeout, "pullTimeout must not be null");
+
+        if (totalQueues <= 0) {
+            throw new IllegalArgumentException("totalQueues must be > 0");
+        }
+        if (queueNames == null || queueNames.isEmpty()) {
+            List<String> generated = new ArrayList<>(totalQueues);
+            for (int i = 1; i <= totalQueues; i++) {
+                generated.add(String.format("%s%03d", queueNamePrefix, i));
+            }
+            queueNames = Collections.unmodifiableList(generated);
+        } else {
+            queueNames = Collections.unmodifiableList(new ArrayList<>(queueNames));
+        }
+    }
+
+    /**
+     * Constructs subject for a given queue: e.g. "queues.queue_001".
+     */
+    public String subjectForQueue(String queueName) {
+        return subjectPrefix + queueName;
+    }
+
+    /**
+     * Wildcard stream subject pattern: e.g. "queues.>".
+     */
+    public String streamSubjectPattern() {
+        return subjectPrefix + ">";
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    public static NatsQueueConfig defaultConfig() {
+        return builder().build();
+    }
+
+    public static class Builder {
+        private String natsUrl = "nats://localhost:4222";
+        private String streamName = "DISTRIBUTED_QUEUES_STREAM";
+        private String subjectPrefix = "queues.";
+        private int totalQueues = 100;
+        private String queueNamePrefix = "queue_";
+        private StorageType storageType = StorageType.File; // Persistent queue only
+        private Duration ackWait = Duration.ofSeconds(30);
+        private int maxRedeliveries = 5;
+        private long maxAckPending = 20_000;
+        private Duration emptyQueueInitialBackoff = Duration.ofMillis(20);
+        private Duration emptyQueueMaxBackoff = Duration.ofMillis(200);
+        private int pullBatchSize = 1;
+        private Duration pullTimeout = Duration.ofMillis(2);
+        private List<String> queueNames;
+
+        public Builder natsUrl(String natsUrl) {
+            this.natsUrl = natsUrl;
+            return this;
+        }
+
+        public Builder streamName(String streamName) {
+            this.streamName = streamName;
+            return this;
+        }
+
+        public Builder subjectPrefix(String subjectPrefix) {
+            this.subjectPrefix = subjectPrefix;
+            return this;
+        }
+
+        public Builder totalQueues(int totalQueues) {
+            this.totalQueues = totalQueues;
+            return this;
+        }
+
+        public Builder queueNamePrefix(String queueNamePrefix) {
+            this.queueNamePrefix = queueNamePrefix;
+            return this;
+        }
+
+        public Builder storageType(StorageType storageType) {
+            this.storageType = storageType;
+            return this;
+        }
+
+        public Builder ackWait(Duration ackWait) {
+            this.ackWait = ackWait;
+            return this;
+        }
+
+        public Builder maxRedeliveries(int maxRedeliveries) {
+            this.maxRedeliveries = maxRedeliveries;
+            return this;
+        }
+
+        public Builder maxAckPending(long maxAckPending) {
+            this.maxAckPending = maxAckPending;
+            return this;
+        }
+
+        public Builder emptyQueueInitialBackoff(Duration emptyQueueInitialBackoff) {
+            this.emptyQueueInitialBackoff = emptyQueueInitialBackoff;
+            return this;
+        }
+
+        public Builder emptyQueueMaxBackoff(Duration emptyQueueMaxBackoff) {
+            this.emptyQueueMaxBackoff = emptyQueueMaxBackoff;
+            return this;
+        }
+
+        public Builder pullBatchSize(int pullBatchSize) {
+            this.pullBatchSize = pullBatchSize;
+            return this;
+        }
+
+        public Builder pullTimeout(Duration pullTimeout) {
+            this.pullTimeout = pullTimeout;
+            return this;
+        }
+
+        public Builder queueNames(List<String> queueNames) {
+            this.queueNames = queueNames;
+            return this;
+        }
+
+        public NatsQueueConfig build() {
+            return new NatsQueueConfig(
+                    natsUrl,
+                    streamName,
+                    subjectPrefix,
+                    totalQueues,
+                    queueNamePrefix,
+                    storageType,
+                    ackWait,
+                    maxRedeliveries,
+                    maxAckPending,
+                    emptyQueueInitialBackoff,
+                    emptyQueueMaxBackoff,
+                    pullBatchSize,
+                    pullTimeout,
+                    queueNames
+            );
+        }
+    }
+}
