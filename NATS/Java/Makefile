@@ -7,6 +7,7 @@ export JAVA_HOME ?= $(shell if [ -d "/usr/local/opt/openjdk@25/libexec/openjdk.j
 export PATH := $(JAVA_HOME)/bin:$(PATH)
 
 NATS_URL ?= nats://localhost:4222
+NATS_REPLICAS ?= 1
 WARM_MESSAGES ?= 200
 HOT_MESSAGES ?= 2000
 PRODUCER_THREADS ?= 5
@@ -78,8 +79,9 @@ docker-logs:
 	docker compose logs -f nats
 
 run: docker-up
-	@echo "==> Running NATS Fair Round-Robin Benchmark ($(PRODUCER_THREADS) Producers x $(CONSUMER_THREADS) Consumers)..."
+	@echo "==> Running NATS Fair Round-Robin Benchmark ($(PRODUCER_THREADS) Producers x $(CONSUMER_THREADS) Consumers, Replicas=$(NATS_REPLICAS))..."
 	NATS_URL=$(NATS_URL) \
+	NATS_REPLICAS=$(NATS_REPLICAS) \
 	WARM_MESSAGES=$(WARM_MESSAGES) \
 	HOT_MESSAGES=$(HOT_MESSAGES) \
 	PRODUCER_THREADS=$(PRODUCER_THREADS) \
@@ -90,8 +92,31 @@ run: docker-up
 benchmark: run
 
 benchmark-100k: docker-up
-	@echo "==> Running 100,000 Messages Benchmark (8 Producers x 8 Consumers in Parallel)..."
+	@echo "==> Running 100,000 Messages Benchmark (8 Producers x 8 Consumers in Parallel, Replicas=$(NATS_REPLICAS))..."
 	NATS_URL=$(NATS_URL) \
+	NATS_REPLICAS=$(NATS_REPLICAS) \
+	WARM_MESSAGES=2000 \
+	HOT_MESSAGES=18000 \
+	PRODUCER_THREADS=8 \
+	CONSUMER_THREADS=8 \
+	SIMULATE_CRASH=false \
+	mvn compile exec:java
+
+prod-run:
+	@echo "==> Running on Production/Remote NATS Cluster (NATS_URL=$(NATS_URL), NATS_REPLICAS=$(NATS_REPLICAS))..."
+	NATS_URL=$(NATS_URL) \
+	NATS_REPLICAS=$(NATS_REPLICAS) \
+	WARM_MESSAGES=$(WARM_MESSAGES) \
+	HOT_MESSAGES=$(HOT_MESSAGES) \
+	PRODUCER_THREADS=$(PRODUCER_THREADS) \
+	CONSUMER_THREADS=$(CONSUMER_THREADS) \
+	SIMULATE_CRASH=$(SIMULATE_CRASH) \
+	mvn compile exec:java
+
+prod-benchmark-100k:
+	@echo "==> Running Production 100k Messages Benchmark (NATS_URL=$(NATS_URL), NATS_REPLICAS=$(NATS_REPLICAS))..."
+	NATS_URL=$(NATS_URL) \
+	NATS_REPLICAS=$(NATS_REPLICAS) \
 	WARM_MESSAGES=2000 \
 	HOT_MESSAGES=18000 \
 	PRODUCER_THREADS=8 \
@@ -102,6 +127,7 @@ benchmark-100k: docker-up
 crash-test: docker-up
 	@echo "==> Running Crash & Fault-Tolerance Test (Simulating Producer & Consumer Crashes)..."
 	NATS_URL=$(NATS_URL) \
+	NATS_REPLICAS=$(NATS_REPLICAS) \
 	WARM_MESSAGES=100 \
 	HOT_MESSAGES=1000 \
 	PRODUCER_THREADS=5 \
@@ -112,6 +138,7 @@ crash-test: docker-up
 raw-throughput: docker-up
 	@echo "==> Running RAW Throughput Benchmark: 10 Queues ALL HOT (10,000 messages total)..."
 	NATS_URL=$(NATS_URL) \
+	NATS_REPLICAS=$(NATS_REPLICAS) \
 	TOTAL_QUEUES=10 \
 	WARM_QUEUES=0 \
 	HOT_QUEUES=10 \
@@ -125,6 +152,7 @@ raw-throughput: docker-up
 raw-throughput-100k: docker-up
 	@echo "==> Running RAW Throughput Benchmark: 10 Queues ALL HOT (100,000 messages total)..."
 	NATS_URL=$(NATS_URL) \
+	NATS_REPLICAS=$(NATS_REPLICAS) \
 	TOTAL_QUEUES=10 \
 	WARM_QUEUES=0 \
 	HOT_QUEUES=10 \
@@ -137,7 +165,7 @@ raw-throughput-100k: docker-up
 
 latency-benchmark: docker-up
 	@echo "==> Running Latency Microbenchmark..."
-	NATS_URL=$(NATS_URL) mvn compile exec:java -Dexec.mainClass="com.example.nats.benchmark.LatencyBenchmark"
+	NATS_URL=$(NATS_URL) NATS_REPLICAS=$(NATS_REPLICAS) mvn compile exec:java -Dexec.mainClass="com.example.nats.benchmark.LatencyBenchmark"
 
 scheduled-test: docker-up
 	@echo "==> Running Scheduled Delivery Unit & Delta Integration Tests..."

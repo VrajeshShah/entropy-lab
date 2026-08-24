@@ -68,7 +68,28 @@ make dedup-test
 
 # 11. Run Dead Letter Queue (DLQ) & Poison Pill Isolation Test
 make dlq-test
+
+# 12. Run on Remote/Production 3-Node NATS Cluster with Replicas=3
+make prod-run NATS_URL="nats://nats-1:4222,nats://nats-2:4222,nats://nats-3:4222" NATS_REPLICAS=3
+
+# 13. Run 100k Benchmark on Production Cluster with Replicas=3
+make prod-benchmark-100k NATS_URL="nats://nats-1:4222,nats://nats-2:4222,nats://nats-3:4222" NATS_REPLICAS=3
 ```
+
+---
+
+## 🏭 Production & HA Cluster Configuration
+
+You can seamlessly connect to standalone local Docker or multi-node production HA clusters using environment variables:
+
+| Environment Variable | Description | Default | Production HA Example |
+| :--- | :--- | :--- | :--- |
+| `NATS_URL` | NATS Server URL or comma-separated cluster nodes | `nats://localhost:4222` | `nats://nats-node-1:4222,nats://nats-node-2:4222,nats://nats-node-3:4222` |
+| `NATS_REPLICAS` | Stream replica count for JetStream storage | `1` (Local) | `3` (Raft 3-node HA quorum) |
+| `NATS_CREDS` | Path to User Credentials file (`.creds` / JWT / NKey) | _None_ | `/etc/nats/prod-app.creds` |
+| `NATS_TOKEN` | Auth Token (if token auth enabled) | _None_ | `s3cr3t-t0k3n` |
+| `NATS_USER` | Username (if basic auth enabled) | _None_ | `queue_admin` |
+| `NATS_PASSWORD` | Password (if basic auth enabled) | _None_ | `P@ssw0rd123!` |
 
 ---
 
@@ -79,3 +100,5 @@ make dlq-test
 | **100 Queues (90 Empty, 5 Warm, 5 Hot)** - 100k msgs | 976.56 MB (~1 GB) | `1,446.28 msgs/s` (14.12 MB/s) | `1,366.55 msgs/s` (13.35 MB/s) | **`1.0000`** |
 | **10 Queues (ALL HOT)** - 100k msgs | 976.56 MB (~1 GB) | `1,797.72 msgs/s` (17.56 MB/s) | `1,645.93 msgs/s` (16.07 MB/s) | **`1.0000`** |
 | **Scheduled Delivery ($\Delta$ Jitter)** - 3s delay | 10 KB | Instant Enqueue | Delivered after delay | **`+571 ms`** jitter |
+| **Idempotent Deduplication (`Nats-Msg-Id`)** - 100 publishes (50 dups) | 500 KB | Instant Enqueue | 50 unique delivered | **`0 duplicate leaks`** |
+| **Dead Letter Queue (Poison Pill)** - 1 poison + 5 valid | 60 KB | Instant Enqueue | 5 unblocked + 1 in DLQ | **`100% queue unblock`** |

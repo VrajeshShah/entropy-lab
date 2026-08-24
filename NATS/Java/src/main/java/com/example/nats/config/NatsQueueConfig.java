@@ -18,11 +18,16 @@ public record NatsQueueConfig(
         int totalQueues,
         String queueNamePrefix,
         StorageType storageType,
+        int replicas,
         Duration ackWait,
         int maxRedeliveries,
         long maxAckPending,
         Duration duplicateWindow,
         String dlqSubjectPrefix,
+        String credentialsPath,
+        String token,
+        String username,
+        String password,
         Duration emptyQueueInitialBackoff,
         Duration emptyQueueMaxBackoff,
         int pullBatchSize,
@@ -44,6 +49,9 @@ public record NatsQueueConfig(
 
         if (totalQueues <= 0) {
             throw new IllegalArgumentException("totalQueues must be > 0");
+        }
+        if (replicas < 1 || replicas > 5) {
+            throw new IllegalArgumentException("replicas must be between 1 and 5 (got " + replicas + ")");
         }
         if (queueNames == null || queueNames.isEmpty()) {
             List<String> generated = new ArrayList<>(totalQueues);
@@ -92,11 +100,16 @@ public record NatsQueueConfig(
         private int totalQueues = 100;
         private String queueNamePrefix = "queue_";
         private StorageType storageType = StorageType.File; // Persistent queue only
+        private int replicas = 1; // Default 1 for standalone docker, 3 for production HA cluster
         private Duration ackWait = Duration.ofSeconds(30);
         private int maxRedeliveries = 5;
         private long maxAckPending = 20_000;
         private Duration duplicateWindow = Duration.ofMinutes(2);
         private String dlqSubjectPrefix = "dlq.";
+        private String credentialsPath;
+        private String token;
+        private String username;
+        private String password;
         private Duration emptyQueueInitialBackoff = Duration.ofMillis(20);
         private Duration emptyQueueMaxBackoff = Duration.ofMillis(200);
         private int pullBatchSize = 1;
@@ -133,6 +146,11 @@ public record NatsQueueConfig(
             return this;
         }
 
+        public Builder replicas(int replicas) {
+            this.replicas = replicas;
+            return this;
+        }
+
         public Builder ackWait(Duration ackWait) {
             this.ackWait = ackWait;
             return this;
@@ -155,6 +173,22 @@ public record NatsQueueConfig(
 
         public Builder dlqSubjectPrefix(String dlqSubjectPrefix) {
             this.dlqSubjectPrefix = dlqSubjectPrefix;
+            return this;
+        }
+
+        public Builder credentialsPath(String credentialsPath) {
+            this.credentialsPath = credentialsPath;
+            return this;
+        }
+
+        public Builder token(String token) {
+            this.token = token;
+            return this;
+        }
+
+        public Builder credentials(String username, String password) {
+            this.username = username;
+            this.password = password;
             return this;
         }
 
@@ -191,11 +225,16 @@ public record NatsQueueConfig(
                     totalQueues,
                     queueNamePrefix,
                     storageType,
+                    replicas,
                     ackWait,
                     maxRedeliveries,
                     maxAckPending,
                     duplicateWindow,
                     dlqSubjectPrefix,
+                    credentialsPath,
+                    token,
+                    username,
+                    password,
                     emptyQueueInitialBackoff,
                     emptyQueueMaxBackoff,
                     pullBatchSize,

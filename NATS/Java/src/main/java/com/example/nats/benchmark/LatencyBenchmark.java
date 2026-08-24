@@ -51,12 +51,17 @@ public final class LatencyBenchmark {
     }
 
     public static void main(String[] args) throws Exception {
-        String natsUrl = System.getenv().getOrDefault("NATS_URL", "nats://localhost:4222");
+        String natsUrl = System.getenv().getOrDefault("NATS_URL", System.getProperty("nats.url", "nats://localhost:4222"));
+        int replicas = Integer.parseInt(System.getenv().getOrDefault("NATS_REPLICAS", System.getProperty("nats.replicas", "1")));
 
         NatsQueueConfig config = NatsQueueConfig.builder()
                 .natsUrl(natsUrl)
                 .streamName("LATENCY_BENCHMARK_STREAM")
                 .subjectPrefix("latency_queues.")
+                .replicas(replicas)
+                .credentialsPath(System.getenv("NATS_CREDS"))
+                .token(System.getenv("NATS_TOKEN"))
+                .credentials(System.getenv("NATS_USER"), System.getenv("NATS_PASSWORD"))
                 .totalQueues(100)
                 .queueNamePrefix("lq_")
                 .emptyQueueInitialBackoff(Duration.ofMillis(50))

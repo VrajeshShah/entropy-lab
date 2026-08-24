@@ -24,10 +24,16 @@ public final class App {
     private static final Logger log = LoggerFactory.getLogger(App.class);
 
     public static void main(String[] args) {
-        String natsUrl = System.getenv().getOrDefault("NATS_URL", "nats://localhost:4222");
+        String natsUrl = System.getenv().getOrDefault("NATS_URL", System.getProperty("nats.url", "nats://localhost:4222"));
         if (args.length > 0 && !args[0].startsWith("-")) {
             natsUrl = args[0];
         }
+
+        int replicas = Integer.parseInt(System.getenv().getOrDefault("NATS_REPLICAS", System.getProperty("nats.replicas", "1")));
+        String credentialsPath = System.getenv("NATS_CREDS");
+        String token = System.getenv("NATS_TOKEN");
+        String username = System.getenv("NATS_USER");
+        String password = System.getenv("NATS_PASSWORD");
 
         int warmMsgs = Integer.parseInt(System.getenv().getOrDefault("WARM_MESSAGES", "200"));
         int hotMsgs = Integer.parseInt(System.getenv().getOrDefault("HOT_MESSAGES", "2000"));
@@ -44,6 +50,10 @@ public final class App {
         log.info("   NATS JETSTREAM FAIR ROUND-ROBIN DISTRIBUTED QUEUE POC (JAVA 25)      ");
         log.info("========================================================================");
         log.info("  NATS Server URL   : {}", natsUrl);
+        log.info("  Stream Replicas   : {} ({})", replicas, replicas == 1 ? "Standalone / Local Docker" : "High Availability Clustered");
+        if (credentialsPath != null) log.info("  Auth Credentials  : {}", credentialsPath);
+        if (token != null)           log.info("  Auth Mode         : Token");
+        if (username != null)        log.info("  Auth Mode         : User/Pass ({})", username);
         log.info("  Total Queues      : {} ({} empty, {} warm, {} hot)", totalQueues, emptyQueues, warmQueues, hotQueues);
         log.info("  Warm Messages / Q : {}", warmMsgs);
         log.info("  Hot Messages / Q  : {}", hotMsgs);
@@ -57,6 +67,10 @@ public final class App {
                 .natsUrl(natsUrl)
                 .streamName("DISTRIBUTED_QUEUES_STREAM")
                 .subjectPrefix("queues.")
+                .replicas(replicas)
+                .credentialsPath(credentialsPath)
+                .token(token)
+                .credentials(username, password)
                 .totalQueues(totalQueues)
                 .queueNamePrefix("queue_")
                 .emptyQueueInitialBackoff(Duration.ofMillis(50))

@@ -53,18 +53,39 @@ public final class StreamManager implements AutoCloseable {
                 }
             };
 
-            Options options = Options.builder()
-                    .server(config.natsUrl())
+            Options.Builder optionsBuilder = Options.builder()
                     .errorListener(errorListener)
+                    .connectionName("NatsDistributedQueue")
                     .connectionTimeout(Duration.ofSeconds(10))
                     .pingInterval(Duration.ofSeconds(15))
-                    .maxReconnects(-1)
-                    .build();
+                    .reconnectWait(Duration.ofSeconds(1))
+                    .maxReconnects(-1);
 
-            this.connection = Nats.connect(options);
+            // Handle comma-separated cluster URLs or single server URL
+            if (config.natsUrl().contains(",")) {
+                String[] servers = config.natsUrl().split(",");
+                for (int i = 0; i < servers.length; i++) {
+                    servers[i] = servers[i].trim();
+                }
+                optionsBuilder.servers(servers);
+            } else {
+                optionsBuilder.server(config.natsUrl());
+            }
+
+            // Authentication options for production NATS / Synadia Cloud
+            if (config.credentialsPath() != null && !config.credentialsPath().isBlank()) {
+                optionsBuilder.authHandler(Nats.credentials(config.credentialsPath()));
+            } else if (config.token() != null && !config.token().isBlank()) {
+                optionsBuilder.token(config.token().toCharArray());
+            } else if (config.username() != null && config.password() != null) {
+                optionsBuilder.userInfo(config.username(), config.password());
+            }
+
+            this.connection = Nats.connect(optionsBuilder.build());
             this.jsm = connection.jetStreamManagement();
             this.jetStream = connection.jetStream();
-            log.info("Connected to NATS server at {}", config.natsUrl());
+            log.info("Connected to NATS server at {} (Client Server Info: {})",
+                    config.natsUrl(), connection.getServerInfo() != null ? connection.getServerInfo().getPort() : "active");
         } catch (Exception e) {
             throw new RuntimeException("Failed to connect to NATS at " + config.natsUrl(), e);
         }
@@ -98,6 +119,7 @@ public final class StreamManager implements AutoCloseable {
                     .name(config.streamName())
                     .subjects(config.streamSubjectPattern())
                     .storageType(config.storageType()) // Persistent: StorageType.File
+                    .replicas(config.replicas())       // 1 for local docker, 3 for production HA cluster
                     .retentionPolicy(RetentionPolicy.Limits)
                     .discardPolicy(DiscardPolicy.Old)
                     .duplicateWindow(config.duplicateWindow())
@@ -117,12 +139,12 @@ public final class StreamManager implements AutoCloseable {
             }
 
             if (exists) {
-                log.info("Updating existing persistent stream '{}' with subjects '{}'",
-                        config.streamName(), config.streamSubjectPattern());
+                log.info("Updating existing persistent stream '{}' with subjects '{}' [Storage={}, Replicas={}]",
+                        config.streamName(), config.streamSubjectPattern(), config.storageType(), config.replicas());
                 jsm.updateStream(streamConfig);
             } else {
-                log.info("Creating new single persistent stream '{}' with subjects '{}' [Storage={}]",
-                        config.streamName(), config.streamSubjectPattern(), config.storageType());
+                log.info("Creating new single persistent stream '{}' with subjects '{}' [Storage={}, Replicas={}]",
+                        config.streamName(), config.streamSubjectPattern(), config.storageType(), config.replicas());
                 jsm.addStream(streamConfig);
             }
         } catch (Exception e) {

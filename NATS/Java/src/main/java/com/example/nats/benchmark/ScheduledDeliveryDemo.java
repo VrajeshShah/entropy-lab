@@ -22,13 +22,15 @@ public final class ScheduledDeliveryDemo {
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ISO_INSTANT;
 
     public static void main(String[] args) throws Exception {
-        String natsUrl = System.getenv().getOrDefault("NATS_URL", "nats://localhost:4222");
+        String natsUrl = System.getenv().getOrDefault("NATS_URL", System.getProperty("nats.url", "nats://localhost:4222"));
         int delaySeconds = Integer.parseInt(System.getenv().getOrDefault("DELAY_SECONDS", "5"));
+        int replicas = Integer.parseInt(System.getenv().getOrDefault("NATS_REPLICAS", System.getProperty("nats.replicas", "1")));
 
         log.info("========================================================================================");
         log.info("              NATS JETSTREAM SCHEDULED / DELAYED DELIVERY DEMO                          ");
         log.info("========================================================================================");
         log.info("  NATS Server URL     : {}", natsUrl);
+        log.info("  Stream Replicas     : {}", replicas);
         log.info("  Target Scheduled Delay: {} seconds ({} minutes)", delaySeconds, String.format("%.2f", delaySeconds / 60.0));
         log.info("  Payload Size        : 10 KB (10,240 bytes)");
         log.info("========================================================================================");
@@ -37,6 +39,10 @@ public final class ScheduledDeliveryDemo {
                 .natsUrl(natsUrl)
                 .streamName("SCHEDULED_DEMO_STREAM")
                 .subjectPrefix("demo_sched.")
+                .replicas(replicas)
+                .credentialsPath(System.getenv("NATS_CREDS"))
+                .token(System.getenv("NATS_TOKEN"))
+                .credentials(System.getenv("NATS_USER"), System.getenv("NATS_PASSWORD"))
                 .totalQueues(10)
                 .queueNamePrefix("demo_q_")
                 .emptyQueueInitialBackoff(Duration.ofMillis(50))
