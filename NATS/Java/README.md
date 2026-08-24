@@ -74,6 +74,12 @@ make prod-run NATS_URL="nats://nats-1:4222,nats://nats-2:4222,nats://nats-3:4222
 
 # 13. Run 100k Benchmark on Production Cluster with Replicas=3
 make prod-benchmark-100k NATS_URL="nats://nats-1:4222,nats://nats-2:4222,nats://nats-3:4222" NATS_REPLICAS=3
+
+# 14. Build Docker Container Image
+make docker-build
+
+# 15. Run Containerized Benchmark
+make docker-run
 ```
 
 ---

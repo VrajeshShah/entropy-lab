@@ -78,6 +78,21 @@ docker-status:
 docker-logs:
 	docker compose logs -f nats
 
+docker-build:
+	@echo "==> Building Production Docker Image: nats-distributed-queue:latest..."
+	docker build -t nats-distributed-queue:latest .
+
+docker-run: docker-up
+	@echo "==> Running Containerized Benchmark (NATS_URL=$(NATS_URL), NATS_REPLICAS=$(NATS_REPLICAS))..."
+	docker run --rm --net=host \
+		-e NATS_URL="$(NATS_URL)" \
+		-e NATS_REPLICAS="$(NATS_REPLICAS)" \
+		-e WARM_MESSAGES="$(WARM_MESSAGES)" \
+		-e HOT_MESSAGES="$(HOT_MESSAGES)" \
+		-e PRODUCER_THREADS="$(PRODUCER_THREADS)" \
+		-e CONSUMER_THREADS="$(CONSUMER_THREADS)" \
+		nats-distributed-queue:latest
+
 run: docker-up
 	@echo "==> Running NATS Fair Round-Robin Benchmark ($(PRODUCER_THREADS) Producers x $(CONSUMER_THREADS) Consumers, Replicas=$(NATS_REPLICAS))..."
 	NATS_URL=$(NATS_URL) \
