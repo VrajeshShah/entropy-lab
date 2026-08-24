@@ -100,7 +100,7 @@ public final class StreamManager implements AutoCloseable {
                     .storageType(config.storageType()) // Persistent: StorageType.File
                     .retentionPolicy(RetentionPolicy.Limits)
                     .discardPolicy(DiscardPolicy.Old)
-                    .duplicateWindow(Duration.ofMinutes(2))
+                    .duplicateWindow(config.duplicateWindow())
                     .allowMessageSchedules(true)
                     .build();
 

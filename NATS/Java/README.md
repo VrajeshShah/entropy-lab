@@ -19,6 +19,10 @@ Enterprise-grade distributed queue implementation backed by **NATS 2.14.5 JetStr
    * Zero message loss on abrupt consumer crashes (unacknowledged messages auto-redelivered by JetStream server).
 6. **High Throughput Simultaneous Streaming**:
    * Tested with concurrent **8 Producer Threads x 8 Consumer Worker Threads** processing **100,000 messages (~1 GB)** simultaneously with CRC32 checksum payload validation.
+7. **Idempotent Deduplication (`Nats-Msg-Id`)**:
+   * Native broker-level deduplication window (`duplicateWindow`). Redundant publishes receive `ack.isDuplicate() == true` without storing duplicates or corrupting state.
+8. **Dead Letter Queue (DLQ) & Poison Pill Isolation**:
+   * Detects corrupted / poison-pill payloads, captures failure metadata (`X-Failure-Reason`, `X-Delivery-Attempts`, `X-Original-Queue`, `X-Failed-At-Epoch-Ms`), routes to dedicated DLQ, and unblocks subsequent valid messages on the same queue without stalling peer queues.
 
 ---
 
@@ -35,7 +39,7 @@ Enterprise-grade distributed queue implementation backed by **NATS 2.14.5 JetStr
 # 1. Start NATS Server (Docker)
 make docker-up
 
-# 2. Run All Unit & Integration Tests (14 tests)
+# 2. Run All Unit & Integration Tests (18 tests)
 make test
 
 # 3. Run Standard Benchmark (5 Producers x 5 Consumers, 100 Queues)
@@ -58,6 +62,12 @@ make scheduled-test
 
 # 9. Run Interactive Scheduled Delivery Demo (e.g. 5 seconds delay)
 make scheduled-demo DELAY_SECONDS=5
+
+# 10. Run Idempotent Deduplication Test
+make dedup-test
+
+# 11. Run Dead Letter Queue (DLQ) & Poison Pill Isolation Test
+make dlq-test
 ```
 
 ---

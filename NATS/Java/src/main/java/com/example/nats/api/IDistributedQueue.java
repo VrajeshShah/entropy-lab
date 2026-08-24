@@ -35,6 +35,53 @@ public interface IDistributedQueue extends AutoCloseable {
     PublishAck enqueue(String queueName, byte[] payload, Map<String, String> headers);
 
     /**
+     * Enqueues a message with an explicit message ID for deduplication and idempotent publishing.
+     * If a message with the same messageId is published within the stream's duplicateWindow,
+     * NATS JetStream will acknowledge it with ack.isDuplicate() == true and will NOT store a duplicate.
+     *
+     * @param queueName Target queue name.
+     * @param messageId Unique deduplication ID (e.g. UUID, transaction ID).
+     * @param payload   Message byte payload.
+     * @return JetStream PublishAck (check ack.isDuplicate()).
+     */
+    PublishAck enqueueWithId(String queueName, String messageId, byte[] payload);
+
+    /**
+     * Enqueues a message with an explicit message ID and headers for deduplication.
+     */
+    PublishAck enqueueWithId(String queueName, String messageId, byte[] payload, Map<String, String> headers);
+
+    /**
+     * Asynchronously enqueues a message with an explicit message ID for deduplication.
+     */
+    CompletableFuture<PublishAck> enqueueWithIdAsync(String queueName, String messageId, byte[] payload);
+
+    /**
+     * Asynchronously enqueues a message with an explicit message ID and headers for deduplication.
+     */
+    CompletableFuture<PublishAck> enqueueWithIdAsync(String queueName, String messageId, byte[] payload, Map<String, String> headers);
+
+    /**
+     * Sends an unprocessable / poison-pill message to the Dead Letter Queue (DLQ).
+     * Attaches diagnostic headers (failure reason, attempt count, original queue, timestamp)
+     * and terminates/acks the original message on the main queue to prevent queue blockage.
+     *
+     * @param message The failed message to divert to DLQ.
+     * @param failureReason Detailed explanation of why the message failed processing.
+     * @return PublishAck confirming DLQ persistence.
+     */
+    PublishAck sendToDlq(QueueMessage message, String failureReason);
+
+    /**
+     * Polls the next message from the Dead Letter Queue (DLQ) for inspection or reprocessing.
+     *
+     * @param queueName The original queue name whose DLQ to poll.
+     * @param timeout Maximum duration to wait.
+     * @return The dead-lettered message, or null if DLQ is empty.
+     */
+    QueueMessage dequeueDlq(String queueName, Duration timeout) throws InterruptedException;
+
+    /**
      * Asynchronously enqueues a binary payload to the designated queue.
      *
      * @param queueName Target queue name.

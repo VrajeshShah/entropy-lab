@@ -147,6 +147,14 @@ scheduled-demo: docker-up
 	@echo "==> Running Scheduled Delivery Demo (DELAY_SECONDS=$(DELAY_SECONDS))..."
 	NATS_URL=$(NATS_URL) DELAY_SECONDS=$(DELAY_SECONDS) mvn compile exec:java -Dexec.mainClass="com.example.nats.benchmark.ScheduledDeliveryDemo"
 
+dedup-test: docker-up
+	@echo "==> Running NATS JetStream Message Deduplication Test (Idempotent Publishing)..."
+	mvn test -Dtest=DeduplicationTest
+
+dlq-test: docker-up
+	@echo "==> Running Dead Letter Queue (DLQ) & Poison Pill Isolation Test..."
+	mvn test -Dtest=DeadLetterQueueTest
+
 clean:
 	@echo "==> Cleaning target directory..."
 	mvn clean

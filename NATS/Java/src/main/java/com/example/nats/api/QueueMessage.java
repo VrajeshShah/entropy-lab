@@ -92,4 +92,40 @@ public record QueueMessage(
             natsMessage.inProgress();
         }
     }
+
+    public static QueueMessage fromNatsMessage(Message natsMsg, String queueName) {
+        if (natsMsg == null) {
+            return null;
+        }
+
+        long seq = 0;
+        Instant ts = Instant.now();
+        if (natsMsg.isJetStream()) {
+            try {
+                seq = natsMsg.metaData().streamSequence();
+                ts = natsMsg.metaData().timestamp().toInstant();
+            } catch (Exception ignored) {
+            }
+        }
+
+        java.util.Map<String, String> headersMap = new java.util.HashMap<>();
+        io.nats.client.impl.Headers headers = natsMsg.getHeaders();
+        if (headers != null) {
+            for (String key : headers.keySet()) {
+                headersMap.put(key, headers.getFirst(key));
+            }
+        }
+
+        String msgId = headersMap.getOrDefault("Nats-Msg-Id", String.valueOf(seq));
+
+        return new QueueMessage(
+                queueName,
+                msgId,
+                natsMsg.getData(),
+                headersMap,
+                seq,
+                ts,
+                natsMsg
+        );
+    }
 }

@@ -21,6 +21,8 @@ public record NatsQueueConfig(
         Duration ackWait,
         int maxRedeliveries,
         long maxAckPending,
+        Duration duplicateWindow,
+        String dlqSubjectPrefix,
         Duration emptyQueueInitialBackoff,
         Duration emptyQueueMaxBackoff,
         int pullBatchSize,
@@ -34,6 +36,8 @@ public record NatsQueueConfig(
         Objects.requireNonNull(queueNamePrefix, "queueNamePrefix must not be null");
         Objects.requireNonNull(storageType, "storageType must not be null");
         Objects.requireNonNull(ackWait, "ackWait must not be null");
+        Objects.requireNonNull(duplicateWindow, "duplicateWindow must not be null");
+        Objects.requireNonNull(dlqSubjectPrefix, "dlqSubjectPrefix must not be null");
         Objects.requireNonNull(emptyQueueInitialBackoff, "emptyQueueInitialBackoff must not be null");
         Objects.requireNonNull(emptyQueueMaxBackoff, "emptyQueueMaxBackoff must not be null");
         Objects.requireNonNull(pullTimeout, "pullTimeout must not be null");
@@ -57,6 +61,13 @@ public record NatsQueueConfig(
      */
     public String subjectForQueue(String queueName) {
         return subjectPrefix + queueName;
+    }
+
+    /**
+     * Constructs DLQ subject for a given queue: e.g. "dlq.queue_001".
+     */
+    public String subjectForDlq(String queueName) {
+        return dlqSubjectPrefix + queueName;
     }
 
     /**
@@ -84,6 +95,8 @@ public record NatsQueueConfig(
         private Duration ackWait = Duration.ofSeconds(30);
         private int maxRedeliveries = 5;
         private long maxAckPending = 20_000;
+        private Duration duplicateWindow = Duration.ofMinutes(2);
+        private String dlqSubjectPrefix = "dlq.";
         private Duration emptyQueueInitialBackoff = Duration.ofMillis(20);
         private Duration emptyQueueMaxBackoff = Duration.ofMillis(200);
         private int pullBatchSize = 1;
@@ -135,6 +148,16 @@ public record NatsQueueConfig(
             return this;
         }
 
+        public Builder duplicateWindow(Duration duplicateWindow) {
+            this.duplicateWindow = duplicateWindow;
+            return this;
+        }
+
+        public Builder dlqSubjectPrefix(String dlqSubjectPrefix) {
+            this.dlqSubjectPrefix = dlqSubjectPrefix;
+            return this;
+        }
+
         public Builder emptyQueueInitialBackoff(Duration emptyQueueInitialBackoff) {
             this.emptyQueueInitialBackoff = emptyQueueInitialBackoff;
             return this;
@@ -171,6 +194,8 @@ public record NatsQueueConfig(
                     ackWait,
                     maxRedeliveries,
                     maxAckPending,
+                    duplicateWindow,
+                    dlqSubjectPrefix,
                     emptyQueueInitialBackoff,
                     emptyQueueMaxBackoff,
                     pullBatchSize,

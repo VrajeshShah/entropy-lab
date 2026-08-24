@@ -5,6 +5,8 @@ import com.example.nats.api.QueueMessage;
 import com.example.nats.api.QueueStats;
 import com.example.nats.config.NatsQueueConfig;
 import io.nats.client.JetStream;
+import io.nats.client.JetStreamSubscription;
+import io.nats.client.PullSubscribeOptions;
 import io.nats.client.api.PublishAck;
 import io.nats.client.impl.Headers;
 import io.nats.client.impl.NatsMessage;
@@ -97,6 +99,52 @@ public final class NatsDistributedQueue implements IDistributedQueue {
         } catch (Exception e) {
             throw new RuntimeException("Failed to enqueue message to " + queueName, e);
         }
+    }
+
+    @Override
+    public PublishAck enqueueWithId(String queueName, String messageId, byte[] payload) {
+        return enqueueWithId(queueName, messageId, payload, null);
+    }
+
+    @Override
+    public PublishAck enqueueWithId(String queueName, String messageId, byte[] payload, Map<String, String> headers) {
+        try {
+            return enqueueWithIdAsync(queueName, messageId, payload, headers).join();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to enqueue message with ID " + messageId + " to " + queueName, e);
+        }
+    }
+
+    @Override
+    public CompletableFuture<PublishAck> enqueueWithIdAsync(String queueName, String messageId, byte[] payload) {
+        return enqueueWithIdAsync(queueName, messageId, payload, null);
+    }
+
+    @Override
+    public CompletableFuture<PublishAck> enqueueWithIdAsync(String queueName, String messageId, byte[] payload, Map<String, String> headers) {
+        ensureOpen();
+        Objects.requireNonNull(queueName, "queueName must not be null");
+        Objects.requireNonNull(messageId, "messageId must not be null");
+        Objects.requireNonNull(payload, "payload must not be null");
+
+        String subject = config.subjectForQueue(queueName);
+        Headers natsHeaders = new Headers();
+        if (headers != null) {
+            headers.forEach(natsHeaders::add);
+        }
+        natsHeaders.add("Nats-Msg-Id", messageId);
+
+        io.nats.client.Message msg = NatsMessage.builder()
+                .subject(subject)
+                .headers(natsHeaders)
+                .data(payload)
+                .build();
+
+        return jetStream.publishAsync(msg).whenComplete((ack, ex) -> {
+            if (ex == null && ack != null && !ack.isDuplicate()) {
+                tracker.notifyEnqueued(queueName);
+            }
+        });
     }
 
     @Override
@@ -215,6 +263,73 @@ public final class NatsDistributedQueue implements IDistributedQueue {
     public void term(QueueMessage message) {
         if (message != null) {
             message.term();
+        }
+    }
+
+    @Override
+    public PublishAck sendToDlq(QueueMessage message, String failureReason) {
+        ensureOpen();
+        Objects.requireNonNull(message, "message must not be null");
+        String dlqSubject = config.subjectForDlq(message.queueName());
+
+        Headers headers = new Headers();
+        if (message.headers() != null) {
+            message.headers().forEach(headers::add);
+        }
+        headers.add("X-Original-Queue", message.queueName());
+        headers.add("X-Original-Sequence", String.valueOf(message.sequence()));
+        headers.add("X-Failure-Reason", failureReason != null ? failureReason : "Unspecified failure");
+        headers.add("X-Failed-At-Epoch-Ms", String.valueOf(System.currentTimeMillis()));
+
+        long deliveredCount = 1;
+        if (message.natsMessage() != null && message.natsMessage().isJetStream()) {
+            try {
+                deliveredCount = message.natsMessage().metaData().deliveredCount();
+            } catch (Exception ignored) {
+            }
+        }
+        headers.add("X-Delivery-Attempts", String.valueOf(deliveredCount));
+
+        io.nats.client.Message dlqMsg = NatsMessage.builder()
+                .subject(dlqSubject)
+                .headers(headers)
+                .data(message.data())
+                .build();
+
+        try {
+            PublishAck ack = jetStream.publish(dlqMsg);
+            term(message);
+            log.info("Diverted poison message from '{}' (seq {}) to DLQ '{}' [Reason: {}]",
+                    message.queueName(), message.sequence(), dlqSubject, failureReason);
+            return ack;
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to divert message to DLQ: " + dlqSubject, e);
+        }
+    }
+
+    @Override
+    public QueueMessage dequeueDlq(String queueName, Duration timeout) throws InterruptedException {
+        ensureOpen();
+        Objects.requireNonNull(queueName, "queueName must not be null");
+        String dlqSubject = config.subjectForDlq(queueName);
+
+        try {
+            PullSubscribeOptions pullOptions = PullSubscribeOptions.builder()
+                    .stream(config.streamName())
+                    .build();
+            JetStreamSubscription sub = jetStream.subscribe(dlqSubject, pullOptions);
+            List<io.nats.client.Message> msgs = sub.fetch(1, timeout != null ? timeout : Duration.ofMillis(500));
+            if (msgs != null && !msgs.isEmpty()) {
+                io.nats.client.Message natsMsg = msgs.getFirst();
+                if (!natsMsg.isStatusMessage()) {
+                    natsMsg.ack();
+                    return QueueMessage.fromNatsMessage(natsMsg, queueName);
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            log.debug("No DLQ message available on {}", dlqSubject);
+            return null;
         }
     }
 
