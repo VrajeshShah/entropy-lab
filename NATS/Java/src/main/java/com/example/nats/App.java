@@ -47,10 +47,8 @@ public final class App {
 
         int emptyQueues = Math.max(0, totalQueues - warmQueues - hotQueues);
 
-        String streamName = System.getenv().getOrDefault("STREAM_NAME",
-                System.getenv().getOrDefault("HOSTNAME", "COMMON"));
-        String workQueueType = System.getenv().getOrDefault("WORK_QUEUE_TYPE",
-                System.getenv().getOrDefault("HOSTNAME", "WebHook"));
+        String streamName = System.getenv().getOrDefault("STREAM_NAME", "COMMON");
+        String workQueueType = System.getenv().getOrDefault("WORK_QUEUE_TYPE", "WebHook");
         String workQueuePid = System.getenv().getOrDefault("WORK_QUEUE_PID", "20000");
 
         log.info("========================================================================");
