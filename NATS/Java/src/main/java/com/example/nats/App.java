@@ -47,10 +47,19 @@ public final class App {
 
         int emptyQueues = Math.max(0, totalQueues - warmQueues - hotQueues);
 
+        String streamName = System.getenv().getOrDefault("STREAM_NAME",
+                System.getenv().getOrDefault("HOSTNAME", "COMMON"));
+        String workQueueType = System.getenv().getOrDefault("WORK_QUEUE_TYPE",
+                System.getenv().getOrDefault("HOSTNAME", "WebHook"));
+        String workQueuePid = System.getenv().getOrDefault("WORK_QUEUE_PID", "20000");
+
         log.info("========================================================================");
         log.info("   NATS JETSTREAM FAIR ROUND-ROBIN DISTRIBUTED QUEUE POC (JAVA 25)      ");
         log.info("========================================================================");
         log.info("  NATS Server URL   : {}", natsUrl);
+        log.info("  Stream Name       : {}", streamName);
+        log.info("  WorkQueue Type    : {}", workQueueType);
+        log.info("  WorkQueue PID     : {}", workQueuePid);
         log.info("  Stream Replicas   : {} ({})", replicas, replicas == 1 ? "Standalone / Local Docker" : "High Availability Clustered");
         if (credentialsPath != null) log.info("  Auth Credentials  : {}", credentialsPath);
         if (token != null)           log.info("  Auth Mode         : Token");
@@ -66,14 +75,15 @@ public final class App {
 
         NatsQueueConfig config = NatsQueueConfig.builder()
                 .natsUrl(natsUrl)
-                .streamName("DISTRIBUTED_QUEUES_STREAM")
-                .subjectPrefix("queues.")
+                .streamName(streamName)
+                .subjectPrefix("")
+                .workQueueType(workQueueType)
+                .workQueuePid(workQueuePid)
                 .replicas(replicas)
                 .credentialsPath(credentialsPath)
                 .token(token)
                 .credentials(username, password)
                 .totalQueues(totalQueues)
-                .queueNamePrefix("queue_")
                 .emptyQueueInitialBackoff(Duration.ofMillis(50))
                 .emptyQueueMaxBackoff(Duration.ofSeconds(1))
                 .pullTimeout(Duration.ofMillis(1))

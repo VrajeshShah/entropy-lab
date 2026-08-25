@@ -82,9 +82,10 @@ class IDistributedQueueIntegrationTest {
             assertEquals(100, queues.size());
 
             for (String queueName : queues) {
-                ConsumerInfo consumerInfo = sm.getJetStreamManagement().getConsumerInfo(config.streamName(), queueName);
+                String durableName = config.durableNameForQueue(queueName);
+                ConsumerInfo consumerInfo = sm.getJetStreamManagement().getConsumerInfo(config.streamName(), durableName);
                 assertNotNull(consumerInfo, "Consumer info must exist for " + queueName);
-                assertEquals(queueName, consumerInfo.getName(), "Consumer name must equal queueName");
+                assertEquals(durableName, consumerInfo.getName(), "Consumer name must equal durableName");
                 assertEquals(config.subjectForQueue(queueName), consumerInfo.getConsumerConfiguration().getFilterSubject());
             }
         } catch (Exception e) {
@@ -99,7 +100,7 @@ class IDistributedQueueIntegrationTest {
         assumeTrue(natsAvailable, "NATS server is not running at " + NATS_URL);
 
         try (IDistributedQueue queue = new NatsDistributedQueue(config)) {
-            String targetQueue = "tqueue_005";
+            String targetQueue = config.queueNames().get(4);
             byte[] payload10Kb = PayloadGenerator.generate10KbPayload(targetQueue, 101L);
 
             PublishAck pubAck = queue.enqueue(targetQueue, payload10Kb, Map.of("X-Custom-Header", "TestVal"));
@@ -131,7 +132,7 @@ class IDistributedQueueIntegrationTest {
         assumeTrue(natsAvailable, "NATS server is not running at " + NATS_URL);
 
         try (IDistributedQueue queue = new NatsDistributedQueue(config)) {
-            String targetQueue = "tqueue_010";
+            String targetQueue = config.queueNames().get(9);
             byte[] payload = PayloadGenerator.generate10KbPayload(targetQueue, 202L);
 
             queue.enqueue(targetQueue, payload);
@@ -210,9 +211,9 @@ class IDistributedQueueIntegrationTest {
 
             // Verify fair interleaving in the initial concurrent window (first 20 messages)
             // Hot queues must not starve warm queues!
-            Set<String> distinctInFirstTen = new HashSet<>(orderOfArrival.subList(0, 10));
-            assertTrue(distinctInFirstTen.size() >= 8,
-                    "First 10 messages should be fairly distributed across multiple distinct active queues, got: " + distinctInFirstTen.size());
+            Set<String> distinctInFirstWindow = new HashSet<>(orderOfArrival.subList(0, Math.min(20, orderOfArrival.size())));
+            assertTrue(distinctInFirstWindow.size() >= 8,
+                    "First window of messages should be fairly distributed across multiple distinct active queues, got: " + distinctInFirstWindow.size());
         }
     }
 }

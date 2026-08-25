@@ -120,7 +120,7 @@ public final class StreamManager implements AutoCloseable {
                     .subjects(config.streamSubjectPattern())
                     .storageType(config.storageType()) // Persistent: StorageType.File
                     .replicas(config.replicas())       // 1 for local docker, 3 for production HA cluster
-                    .retentionPolicy(RetentionPolicy.Limits)
+                    .retentionPolicy(RetentionPolicy.WorkQueue)
                     .discardPolicy(DiscardPolicy.Old)
                     .duplicateWindow(config.duplicateWindow())
                     .allowMessageSchedules(true)
@@ -130,7 +130,13 @@ public final class StreamManager implements AutoCloseable {
             try {
                 StreamInfo existingInfo = jsm.getStreamInfo(config.streamName());
                 if (existingInfo != null) {
-                    exists = true;
+                    if (existingInfo.getConfiguration().getRetentionPolicy() != RetentionPolicy.WorkQueue) {
+                        log.info("Existing stream '{}' has different retention policy ({}). Recreating with WorkQueue...",
+                                config.streamName(), existingInfo.getConfiguration().getRetentionPolicy());
+                        jsm.deleteStream(config.streamName());
+                    } else {
+                        exists = true;
+                    }
                 }
             } catch (JetStreamApiException e) {
                 if (e.getErrorCode() != 404 && e.getApiErrorCode() != 10059) {
@@ -143,7 +149,7 @@ public final class StreamManager implements AutoCloseable {
                         config.streamName(), config.streamSubjectPattern(), config.storageType(), config.replicas());
                 jsm.updateStream(streamConfig);
             } else {
-                log.info("Creating new single persistent stream '{}' with subjects '{}' [Storage={}, Replicas={}]",
+                log.info("Creating new single persistent stream '{}' with subjects '{}' [Storage={}, Replicas={}, Retention=WorkQueue]",
                         config.streamName(), config.streamSubjectPattern(), config.storageType(), config.replicas());
                 jsm.addStream(streamConfig);
             }
@@ -173,10 +179,11 @@ public final class StreamManager implements AutoCloseable {
     public void createOrUpdateDurableConsumer(String queueName) {
         try {
             String filterSubject = config.subjectForQueue(queueName);
+            String durableName = config.durableNameForQueue(queueName);
 
             ConsumerConfiguration consumerConfig = ConsumerConfiguration.builder()
-                    .durable(queueName) // queuename == durable name
-                    .name(queueName)
+                    .durable(durableName)
+                    .name(durableName)
                     .filterSubject(filterSubject)
                     .ackPolicy(AckPolicy.Explicit)
                     .deliverPolicy(DeliverPolicy.All)
@@ -188,7 +195,7 @@ public final class StreamManager implements AutoCloseable {
 
             boolean exists = false;
             try {
-                ConsumerInfo existing = jsm.getConsumerInfo(config.streamName(), queueName);
+                ConsumerInfo existing = jsm.getConsumerInfo(config.streamName(), durableName);
                 if (existing != null) {
                     exists = true;
                 }
@@ -199,10 +206,10 @@ public final class StreamManager implements AutoCloseable {
             }
 
             if (exists) {
-                log.debug("Durable consumer '{}' already exists for filter '{}'", queueName, filterSubject);
+                log.debug("Durable consumer '{}' already exists for filter '{}'", durableName, filterSubject);
             } else {
                 jsm.createConsumer(config.streamName(), consumerConfig);
-                log.debug("Created durable consumer '{}' filtered on '{}'", queueName, filterSubject);
+                log.debug("Created durable consumer '{}' filtered on '{}'", durableName, filterSubject);
             }
         } catch (Exception e) {
             throw new RuntimeException("Failed to create durable consumer for queue: " + queueName, e);

@@ -16,6 +16,8 @@ public record NatsQueueConfig(
         String streamName,
         String subjectPrefix,
         int totalQueues,
+        String workQueueType,
+        String workQueuePid,
         String queueNamePrefix,
         StorageType storageType,
         int replicas,
@@ -38,7 +40,8 @@ public record NatsQueueConfig(
         Objects.requireNonNull(natsUrl, "natsUrl must not be null");
         Objects.requireNonNull(streamName, "streamName must not be null");
         Objects.requireNonNull(subjectPrefix, "subjectPrefix must not be null");
-        Objects.requireNonNull(queueNamePrefix, "queueNamePrefix must not be null");
+        Objects.requireNonNull(workQueueType, "workQueueType must not be null");
+        Objects.requireNonNull(workQueuePid, "workQueuePid must not be null");
         Objects.requireNonNull(storageType, "storageType must not be null");
         Objects.requireNonNull(ackWait, "ackWait must not be null");
         Objects.requireNonNull(duplicateWindow, "duplicateWindow must not be null");
@@ -55,8 +58,14 @@ public record NatsQueueConfig(
         }
         if (queueNames == null || queueNames.isEmpty()) {
             List<String> generated = new ArrayList<>(totalQueues);
-            for (int i = 1; i <= totalQueues; i++) {
-                generated.add(String.format("%s%03d", queueNamePrefix, i));
+            if (queueNamePrefix != null && !queueNamePrefix.isEmpty()) {
+                for (int i = 1; i <= totalQueues; i++) {
+                    generated.add(String.format("%s%03d", queueNamePrefix, i));
+                }
+            } else {
+                for (int i = 0; i < totalQueues; i++) {
+                    generated.add(String.format("%s.%s.%05d", workQueueType, workQueuePid, i));
+                }
             }
             queueNames = Collections.unmodifiableList(generated);
         } else {
@@ -65,24 +74,38 @@ public record NatsQueueConfig(
     }
 
     /**
-     * Constructs subject for a given queue: e.g. "queues.queue_001".
+     * Constructs subject for a given queue: e.g. "WebHook.20000.00000".
      */
     public String subjectForQueue(String queueName) {
-        return subjectPrefix + queueName;
+        if (subjectPrefix.isEmpty()) {
+            return queueName;
+        }
+        return subjectPrefix.endsWith(".") ? subjectPrefix + queueName : subjectPrefix + "." + queueName;
     }
 
     /**
-     * Constructs DLQ subject for a given queue: e.g. "dlq.queue_001".
+     * Maps a queue name to a valid NATS durable consumer name (dots replaced with underscores).
+     * e.g. "WebHook.20000.00000" -> "WebHook_20000_00000"
+     */
+    public String durableNameForQueue(String queueName) {
+        return queueName.replace('.', '_');
+    }
+
+    /**
+     * Constructs DLQ subject for a given queue: e.g. "dlq.WebHook.20000.00000".
      */
     public String subjectForDlq(String queueName) {
-        return dlqSubjectPrefix + queueName;
+        return dlqSubjectPrefix.endsWith(".") ? dlqSubjectPrefix + queueName : dlqSubjectPrefix + "." + queueName;
     }
 
     /**
-     * Wildcard stream subject pattern: e.g. "queues.>".
+     * Wildcard stream subject pattern: e.g. "WebHook.>" or "queues.>".
      */
     public String streamSubjectPattern() {
-        return subjectPrefix + ">";
+        if (subjectPrefix.isEmpty()) {
+            return workQueueType + ".>";
+        }
+        return subjectPrefix.endsWith(".") ? subjectPrefix + ">" : subjectPrefix + ".>";
     }
 
     public static Builder builder() {
@@ -95,10 +118,12 @@ public record NatsQueueConfig(
 
     public static class Builder {
         private String natsUrl = "nats://localhost:4222";
-        private String streamName = "DISTRIBUTED_QUEUES_STREAM";
-        private String subjectPrefix = "queues.";
+        private String streamName = "COMMON";
+        private String subjectPrefix = "";
         private int totalQueues = 100;
-        private String queueNamePrefix = "queue_";
+        private String workQueueType = "WebHook";
+        private String workQueuePid = "20000";
+        private String queueNamePrefix = null;
         private StorageType storageType = StorageType.File; // Persistent queue only
         private int replicas = 1; // Default 1 for standalone docker, 3 for production HA cluster
         private Duration ackWait = Duration.ofSeconds(30);
@@ -128,6 +153,16 @@ public record NatsQueueConfig(
 
         public Builder subjectPrefix(String subjectPrefix) {
             this.subjectPrefix = subjectPrefix;
+            return this;
+        }
+
+        public Builder workQueueType(String workQueueType) {
+            this.workQueueType = workQueueType;
+            return this;
+        }
+
+        public Builder workQueuePid(String workQueuePid) {
+            this.workQueuePid = workQueuePid;
             return this;
         }
 
@@ -223,6 +258,8 @@ public record NatsQueueConfig(
                     streamName,
                     subjectPrefix,
                     totalQueues,
+                    workQueueType,
+                    workQueuePid,
                     queueNamePrefix,
                     storageType,
                     replicas,

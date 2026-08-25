@@ -45,8 +45,9 @@ class AdaptiveQueueStateTrackerTest {
                 .build();
 
         AdaptiveQueueStateTracker tracker = new AdaptiveQueueStateTracker(config);
+        String q0 = config.queueNames().get(0);
 
-        // Record miss on queue 0 ("queue_001")
+        // Record miss on queue 0
         tracker.recordMiss(0);
 
         // Queue 0 should now be backed off
@@ -54,10 +55,10 @@ class AdaptiveQueueStateTrackerTest {
         int next = tracker.getNextEligibleQueueIndex(Duration.ofMillis(10));
         assertEquals(1, next);
 
-        // Notify that a message was enqueued on queue 0 ("queue_001")
-        tracker.notifyEnqueued("queue_001");
+        // Notify that a message was enqueued on queue 0
+        tracker.notifyEnqueued(q0);
 
-        Optional<QueueStats> stats = tracker.getQueueStats("queue_001");
+        Optional<QueueStats> stats = tracker.getQueueStats(q0);
         assertTrue(stats.isPresent());
         assertEquals(1, stats.get().enqueuedCount());
     }
@@ -70,22 +71,24 @@ class AdaptiveQueueStateTrackerTest {
                 .build();
 
         AdaptiveQueueStateTracker tracker = new AdaptiveQueueStateTracker(config);
+        String q0 = config.queueNames().get(0);
+        String q1 = config.queueNames().get(1);
 
-        tracker.notifyEnqueued("queue_001");
+        tracker.notifyEnqueued(q0);
         tracker.recordHit(0);
-        tracker.recordAck("queue_001");
+        tracker.recordAck(q0);
 
-        tracker.notifyEnqueued("queue_002");
+        tracker.notifyEnqueued(q1);
         tracker.recordHit(1);
-        tracker.recordNak("queue_002");
+        tracker.recordNak(q1);
 
-        QueueStats stats1 = tracker.getQueueStats("queue_001").orElseThrow();
+        QueueStats stats1 = tracker.getQueueStats(q0).orElseThrow();
         assertEquals(1, stats1.enqueuedCount());
         assertEquals(1, stats1.dequeuedCount());
         assertEquals(1, stats1.ackCount());
         assertEquals(0, stats1.nakCount());
 
-        QueueStats stats2 = tracker.getQueueStats("queue_002").orElseThrow();
+        QueueStats stats2 = tracker.getQueueStats(q1).orElseThrow();
         assertEquals(1, stats2.enqueuedCount());
         assertEquals(1, stats2.dequeuedCount());
         assertEquals(0, stats2.ackCount());

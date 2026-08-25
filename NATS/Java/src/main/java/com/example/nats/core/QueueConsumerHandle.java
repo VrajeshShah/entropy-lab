@@ -36,16 +36,17 @@ public final class QueueConsumerHandle implements AutoCloseable {
         this.subject = Objects.requireNonNull(subject, "subject must not be null");
         this.jetStream = Objects.requireNonNull(jetStream, "jetStream must not be null");
 
+        String durableName = queueName.replace('.', '_');
         try {
             PullSubscribeOptions pullOptions = PullSubscribeOptions.builder()
                     .stream(streamName)
-                    .durable(queueName)
+                    .durable(durableName)
                     .bind(true)
                     .build();
 
             this.subscription = jetStream.subscribe(subject, pullOptions);
-            log.debug("Bound pull subscription for durable consumer '{}' in stream '{}' on subject '{}'",
-                    queueName, streamName, subject);
+            log.debug("Bound pull subscription for durable consumer '{}' (queue '{}') in stream '{}' on subject '{}'",
+                    durableName, queueName, streamName, subject);
         } catch (Exception e) {
             throw new RuntimeException("Failed to bind pull subscription for queue " + queueName + " in stream " + streamName, e);
         }
