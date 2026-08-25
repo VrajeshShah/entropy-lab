@@ -43,6 +43,7 @@ public final class App {
         int producerThreads = Integer.parseInt(System.getenv().getOrDefault("PRODUCER_THREADS", "5"));
         int consumerThreads = Integer.parseInt(System.getenv().getOrDefault("CONSUMER_THREADS", "5"));
         boolean simulateCrash = Boolean.parseBoolean(System.getenv().getOrDefault("SIMULATE_CRASH", "false"));
+        boolean purgeOnStart = Boolean.parseBoolean(System.getenv().getOrDefault("PURGE_ON_START", "true"));
 
         int emptyQueues = Math.max(0, totalQueues - warmQueues - hotQueues);
 
@@ -79,8 +80,8 @@ public final class App {
                 .build();
 
         try (IDistributedQueue queue = new NatsDistributedQueue(config)) {
-            // Clean slate: purge existing messages before benchmark
-            if (queue instanceof NatsDistributedQueue ndq) {
+            // Clean slate: purge existing messages before benchmark if requested
+            if (purgeOnStart && queue instanceof NatsDistributedQueue ndq) {
                 ndq.getStreamManager().purgeStream();
             }
 

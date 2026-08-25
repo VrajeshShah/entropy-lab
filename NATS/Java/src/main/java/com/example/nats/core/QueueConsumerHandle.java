@@ -61,9 +61,16 @@ public final class QueueConsumerHandle implements AutoCloseable {
     public QueueMessage fetchNext(Duration timeout) throws InterruptedException {
         try {
             Message natsMsg = subscription.nextMessage(Duration.ofMillis(1));
+            while (natsMsg != null && natsMsg.isStatusMessage()) {
+                natsMsg = subscription.nextMessage(Duration.ofMillis(1));
+            }
+
             if (natsMsg == null) {
                 subscription.pullNoWait(50);
                 natsMsg = subscription.nextMessage(Duration.ofMillis(2));
+                while (natsMsg != null && natsMsg.isStatusMessage()) {
+                    natsMsg = subscription.nextMessage(Duration.ofMillis(1));
+                }
             }
 
             if (natsMsg == null || natsMsg.isStatusMessage()) {

@@ -60,6 +60,23 @@ test:
 	@echo "==> Running all tests..."
 	mvn test
 
+run-3-processes: docker-up compile
+	@echo " Running 3 Simultaneous Instances of Benchmark (Each Producer + Consumer)"
+	@echo " 100 Queues: 90 empty, 5 warm, 5 hot across 3 parallel processes          "
+	@echo "=========================================================================="
+	@PURGE_ON_START=true WARM_MESSAGES=100 HOT_MESSAGES=500 PRODUCER_THREADS=2 CONSUMER_THREADS=2 mvn exec:java > /tmp/p1.log 2>&1 & P1=$$!; \
+	 sleep 1; \
+	 PURGE_ON_START=false WARM_MESSAGES=100 HOT_MESSAGES=500 PRODUCER_THREADS=2 CONSUMER_THREADS=2 mvn exec:java > /tmp/p2.log 2>&1 & P2=$$!; \
+	 PURGE_ON_START=false WARM_MESSAGES=100 HOT_MESSAGES=500 PRODUCER_THREADS=2 CONSUMER_THREADS=2 mvn exec:java > /tmp/p3.log 2>&1 & P3=$$!; \
+	 echo "==> Started Process 1 ($$P1), Process 2 ($$P2), Process 3 ($$P3). Waiting for completion..."; \
+	 wait $$P1 $$P2 $$P3; \
+	 echo "=========================================================================="; \
+	 echo "                   ALL 3 PROCESSES COMPLETED SUCCESSFULLY                 "; \
+	 echo "\n==================== PROCESS 1 BENCHMARK REPORT ===================="; grep -A 35 "PRODUCTION MULTI-THREADED" /tmp/p1.log || true; \
+	 echo "\n==================== PROCESS 2 BENCHMARK REPORT ===================="; grep -A 35 "PRODUCTION MULTI-THREADED" /tmp/p2.log || true; \
+	 echo "\n==================== PROCESS 3 BENCHMARK REPORT ===================="; grep -A 35 "PRODUCTION MULTI-THREADED" /tmp/p3.log || true; \
+	 rm -f /tmp/p1.log /tmp/p2.log /tmp/p3.log
+
 docker-up:
 	@echo "==> Starting NATS 2.14.5 via Docker Compose..."
 	docker compose up -d

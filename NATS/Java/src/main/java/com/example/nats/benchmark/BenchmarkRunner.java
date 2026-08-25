@@ -163,18 +163,11 @@ public final class BenchmarkRunner {
                             metrics.recordMessage(msg);
                             long current = dequeuedCount.incrementAndGet();
 
-                            if (producerFuture.isDone() && current >= expectedTotal) {
-                                stopConsumers.set(true);
-                                break;
-                            }
                         } else {
                             emptyPolls++;
-                            // If producers are finished and all expected messages received, exit
-                            if (producerFuture.isDone() && dequeuedCount.get() >= expectedTotal) {
+                            // If local producer is finished and all active queues are drained
+                            if (producerFuture.isDone() && emptyPolls >= 50) {
                                 stopConsumers.set(true);
-                                break;
-                            }
-                            if (producerFuture.isDone() && emptyPolls > 500 && dequeuedCount.get() >= metrics.getTotalMessagesSent()) {
                                 break;
                             }
                         }
